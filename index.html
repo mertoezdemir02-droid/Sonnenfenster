@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Sonnenfenster</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/figtree@5.1.0/index.css">
+<style>
+  :root {
+    color-scheme: light dark;
+    --himmel: light-dark(#5bbcec, #123a4a);
+    --tinte: light-dark(#10242e, #f6efd9);
+    --huegel: light-dark(#ffe894, #7d6a2e);
+    --sonne: #ffb81c;
+    --dach: light-dark(#a83a26, #4f1d14);
+    --rinne: light-dark(#8a2c1b, #3a140d);
+    --putz: light-dark(#fff8ea, #1d1613);
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--putz); color: var(--tinte); font: 17px/1.5 "Figtree Variable", system-ui, sans-serif; }
+  section { padding: 28px max(5vw, 16px); }
+  section > * { max-width: 1100px; margin-inline: auto; }
+  h1 { font-size: clamp(34px, 7vw, 60px); line-height: 1.05; margin-block: 28px 10px; text-wrap: balance; }
+  h2 { font-size: 24px; margin-block: 0 4px; }
+  p { margin-block: 0 16px; }
+  button, input, select { font: inherit; color: inherit; min-height: 44px; border-radius: 10px; }
+  :focus-visible { outline: 3px solid var(--sonne); outline-offset: 2px; }
+
+  /* Himmel: Tagesauswahl und Ertragskurve */
+  #himmel { background: var(--himmel); padding-bottom: 0; }
+  #tage { display: flex; gap: 8px; }
+  #tage button { flex: 1; border: 2px solid var(--tinte); background: none; padding: 6px 4px; cursor: pointer; line-height: 1.25; }
+  #tage button[aria-pressed=true] { background: var(--tinte); color: var(--himmel); }
+  #tage strong { display: block; }
+  #hinweis { background: var(--tinte); color: var(--himmel); padding: 12px 16px; border-radius: 10px; margin-block: 16px 0; }
+  #kurve { position: relative; height: clamp(170px, 32vh, 300px); margin-top: 100px; }
+  #kurve svg { display: block; width: 100%; height: 100%; }
+  #spitze { position: absolute; width: 84px; height: 84px; border-radius: 50%; background: var(--sonne); color: #10242e; display: grid; place-content: center; text-align: center; line-height: 1.1; font-weight: 700; transform: translate(-50%, 42%); }
+
+  /* Dach: Uhrzeiten und Geräteplan */
+  #dach { background: var(--dach); color: #fff4e0; padding-top: 0; }
+  #uhr { position: relative; height: 44px; }
+  #uhr span { position: absolute; top: 8px; transform: translateX(-50%); font-size: 15px; }
+  .geraet { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 16px; margin-bottom: 18px; }
+  .spur { flex: 0 0 100%; height: 26px; margin-top: 4px; background: var(--rinne); border-radius: 6px; }
+  .balken { height: 100%; background: var(--sonne); border-radius: 6px; }
+  .batterie { height: 64px; display: flex; align-items: flex-end; overflow: hidden; }
+  .batterie div { flex: 1; background: #fff4e0; }
+
+  /* Einstellungen */
+  #anlage { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-bottom: 40px; }
+  label { font-size: 15px; }
+  input, select { width: 100%; padding: 8px 12px; border: 2px solid var(--tinte); background: var(--putz); font-size: 17px; }
+  .zeile { display: grid; grid-template-columns: 1fr 60px 60px 44px; gap: 8px; margin-bottom: 8px; font-size: 15px; }
+  .zeile input { padding-inline: 10px; }
+  .zeile ::-webkit-inner-spin-button { appearance: none; }
+  .zeile button, #neu { border: 2px solid var(--dach); background: none; cursor: pointer; }
+  #neu { padding-inline: 18px; background: var(--dach); color: #fff4e0; }
+  footer { font-size: 15px; margin-top: 36px; }
+  a { color: inherit; }
+</style>
+</head>
+<body>
+
+<section id="himmel">
+  <div id="tage"></div>
+  <p id="hinweis" hidden></p>
+  <h1 id="titel">Wetter wird geladen</h1>
+  <p id="ertrag"></p>
+  <div id="kurve"></div>
+</section>
+
+<section id="dach">
+  <div id="uhr"></div>
+  <div id="plan"></div>
+</section>
+
+<section>
+  <h2>Deine Anlage</h2>
+  <p>Die Startwerte sind geschätzt. Deine Eingaben bleiben in diesem Browser gespeichert. Ohne Batterie trägst du dort 0 ein.</p>
+  <div id="anlage">
+    <label>Ort oder PLZ <input id="ort" required></label>
+    <label>Leistung in kWp <input id="kwp" type="number" min="0.1" step="any" required></label>
+    <label>Neigung in Grad <input id="neigung" type="number" min="0" max="90" step="any" required></label>
+    <label>Ausrichtung
+      <select id="azimut">
+        <option value="-90">Ost</option>
+        <option value="-45">Südost</option>
+        <option value="0">Süd</option>
+        <option value="45">Südwest</option>
+        <option value="90">West</option>
+      </select>
+    </label>
+    <label>Grundlast in Watt <input id="grundlast" type="number" min="0" step="any" required></label>
+    <label>Batterie in kWh <input id="batterie" type="number" min="0" step="any" required></label>
+  </div>
+
+  <h2>Deine Geräte</h2>
+  <p>Wer oben steht, bekommt zuerst Sonnenstrom, auch aus der Batterie. Gerechnet wird mit gleichmäßigem Verbrauch über die Laufzeit.</p>
+  <div class="zeile"><span>Gerät</span><span>Stunden</span><span>kWh</span></div>
+  <div id="geraete"></div>
+  <button id="neu">Gerät hinzufügen</button>
+
+  <footer>Wetterdaten von <a href="https://open-meteo.com/">Open-Meteo.com</a></footer>
+</section>
+
+<script>
+// ---------- Annahmen ----------
+
+const PERFORMANCE_RATIO = 0.85;  // Verluste durch Wechselrichter, Kabel, Temperatur
+const LADEWIRKUNGSGRAD = 0.9;   // Verluste der Batterie, komplett beim Laden abgezogen
+const VON = 5;                   // Stunden, die angezeigt und verplant werden
+const BIS = 22;
+
+// Einstrahlung eines Wintertags in W/m², falls Open-Meteo nicht erreichbar ist
+const BEISPIELTAG = [0, 0, 0, 0, 0, 0, 0, 0, 0, 20, 150, 300, 410, 450, 390, 270, 120, 15, 0, 0, 0, 0, 0, 0];
+
+const daten = {
+  ort: "Köln", kwp: 8, neigung: 35, azimut: 0, grundlast: 250, batterie: 8,
+  geraete: [
+    { name: "Waschmaschine", stunden: 2, kwh: 0.8 },
+    { name: "Spülmaschine", stunden: 3, kwh: 0.9 },
+    { name: "E-Bike-Akku", stunden: 3, kwh: 0.5 },
+  ],
+};
+
+let pv = [];                                    // kW je Stunde, ab heute 0 Uhr für 4 Tage
+let tag = new Date().getHours() < 12 ? 0 : 1;   // 0 = heute, 1 = morgen, 2 = übermorgen
+
+
+// ---------- Wetter laden ----------
+
+async function ladeEinstrahlung() {
+  const suche = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(daten.ort)}&count=1&language=de`);
+  const { results } = await suche.json();
+  if (!results) throw new Error(`Der Ort „${daten.ort}“ wurde nicht gefunden.`);
+
+  const { latitude, longitude } = results[0];
+  const wetter = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}`
+    + `&hourly=global_tilted_irradiance&tilt=${daten.neigung}&azimuth=${daten.azimut}&timezone=auto&forecast_days=4`);
+  if (!wetter.ok) throw new Error("Open-Meteo liefert gerade keine Daten.");
+
+  return (await wetter.json()).hourly.global_tilted_irradiance;
+}
+
+
+// ---------- Rechnen ----------
+
+const summe = werte => werte.reduce((a, b) => a + b, 0);
+
+const amTag = (werte, t) => werte.slice(t * 24, t * 24 + 24);
+
+// Open-Meteo mittelt über die vorangegangene Stunde, der Wert von 12 Uhr gilt also
+// für 11 bis 12 Uhr. Deshalb fällt der erste Wert weg.
+function pvLeistung(einstrahlung) {
+  return einstrahlung.slice(1).map(w => w / 1000 * daten.kwp * PERFORMANCE_RATIO);
+}
+
+// Rechnet Haus und Batterie Stunde für Stunde durch. Die Batterie startet heute um 0 Uhr leer.
+// Überschuss lädt sie. Was fehlt, kommt erst aus der Batterie und dann aus dem Netz.
+function simuliere(last) {
+  const ladestand = [], netz = [];
+  let stand = 0;
+  pv.forEach((kw, h) => {
+    const bilanz = kw - last[h];
+    stand += bilanz > 0 ? bilanz * LADEWIRKUNGSGRAD : bilanz;
+    netz.push(Math.max(0, -stand));
+    stand = Math.min(Math.max(0, stand), daten.batterie);
+    ladestand.push(stand);
+  });
+  return { ladestand, netz };
+}
+
+// Probiert alle Startstunden durch und nimmt die mit den meisten Punkten.
+// Heute zählt erst die nächste volle Stunde.
+function besterStart(stunden, punkte) {
+  const ab = tag === 0 ? Math.max(VON, new Date().getHours() + 1) : VON;
+  let bester = { punkte: -Infinity };
+  for (let start = ab; start + stunden <= BIS; start++) {
+    if (punkte(start) > bester.punkte) bester = { start, punkte: punkte(start) };
+  }
+  return bester.start;
+}
+
+// Plant die Geräte der Reihe nach so, dass das Haus insgesamt am wenigsten Netzstrom braucht.
+function planeGeraete() {
+  let last = pv.map(() => daten.grundlast / 1000);
+
+  const geraete = daten.geraete.map(geraet => {
+    const imFenster = (werte, start) => summe(amTag(werte, tag).slice(start, start + geraet.stunden));
+    const lastMitGeraet = start => last.map((kw, h) => {
+      const laeuft = h >= tag * 24 + start && h < tag * 24 + start + geraet.stunden;
+      return laeuft ? kw + geraet.kwh / geraet.stunden : kw;
+    });
+
+    // Wenig Netzstrom und eine volle Batterie sind gut, bei Gleichstand zählt mehr Sonne
+    const start = besterStart(geraet.stunden, start => {
+      const { ladestand, netz } = simuliere(lastMitGeraet(start));
+      return ladestand.at(-1) - summe(netz) + imFenster(pv, start) / 1000;
+    });
+
+    const netzOhne = imFenster(simuliere(last).netz, start);
+    last = lastMitGeraet(start);
+    const netzMit = imFenster(simuliere(last).netz, start);
+    return { ...geraet, start, anteil: start ? 1 - (netzMit - netzOhne) / geraet.kwh : 0 };
+  });
+
+  return { geraete, ladestand: amTag(simuliere(last).ladestand, tag) };
+}
+
+
+// ---------- Anzeigen ----------
+
+const $ = id => document.getElementById(id);
+const zahl = wert => wert.toLocaleString("de-DE", { maximumFractionDigits: 1 });
+const prozent = stunden => stunden / (BIS - VON) * 100;
+const sicher = text => text.replace(/[&<"]/g, zeichen => `&#${zeichen.charCodeAt()};`);
+
+function tagesname(tag) {
+  if (tag < 2) return ["Heute", "Morgen"][tag];
+  const datum = new Date();
+  datum.setDate(datum.getDate() + tag);
+  return datum.toLocaleDateString("de-DE", { weekday: "long" });
+}
+
+function zeigeTage() {
+  $("tage").innerHTML = [0, 1, 2].map(t => `
+    <button data-tag="${t}" aria-pressed="${t === tag}">
+      <strong>${tagesname(t)}</strong>${zahl(summe(amTag(pv, t)))} kWh
+    </button>`).join("");
+}
+
+function zeigeKurve() {
+  const leistung = amTag(pv, tag);
+  const spitze = Math.max(...leistung);
+  const gesamt = summe(leistung);
+  const sonne = start => summe(leistung.slice(start, start + 3));
+  const start = besterStart(3, sonne);
+  const nochSonne = sonne(start) > 0;
+
+  $("titel").textContent = nochSonne ? `${tagesname(tag)} von ${start} bis ${start + 3} Uhr` : `${tagesname(tag)} kommt keine Sonne mehr`;
+  $("ertrag").textContent = nochSonne
+    ? `In diesen drei Stunden liefert deine Anlage etwa ${zahl(sonne(start))} kWh. Am ganzen Tag sind es ${zahl(gesamt)} kWh.`
+    : `Der Tagesertrag liegt bei etwa ${zahl(gesamt)} kWh. Schau dir den nächsten Tag an.`;
+
+  // Gleicher Maßstab für alle drei Tage, damit man sie vergleichen kann
+  const max = Math.max(...pv.slice(0, 72), daten.kwp * 0.2);
+  const punkte = leistung.slice(VON, BIS).map((kw, i) => [i + 0.5, 10 - kw / max * 10]);
+  const bogen = punkte.slice(1).map(([x, y], i) => {
+    const [vorX, vorY] = punkte[i];
+    return `Q${vorX},${vorY} ${(vorX + x) / 2},${(vorY + y) / 2}`;
+  });
+  const pfad = `M0,10 ${bogen.join(" ")} L${BIS - VON},10 Z`;
+
+  $("kurve").innerHTML = `
+    <svg viewBox="0 0 ${BIS - VON} 10" preserveAspectRatio="none" role="img" aria-label="Erwartete PV-Leistung über den Tag">
+      <clipPath id="fenster"><rect x="${(start ?? 0) - VON}" width="3" height="10"/></clipPath>
+      <path d="${pfad}" fill="var(--huegel)"/>
+      <path d="${pfad}" fill="var(--sonne)" clip-path="url(#fenster)"/>
+    </svg>
+    <div id="spitze" style="left:${prozent(leistung.indexOf(spitze) + 0.5 - VON)}%; bottom:calc(${spitze / max * 100}% + 38px)">${zahl(spitze)}<br>kW</div>`;
+}
+
+function zeigePlan() {
+  const { geraete, ladestand } = planeGeraete();
+
+  const plan = geraete.map(g => {
+    const prozentSonne = Math.round(g.anteil * 100);
+    let text = `${g.start} bis ${g.start + g.stunden} Uhr, ${prozentSonne} % Sonnenstrom`;
+    if (!prozentSonne) text = "kein Sonnenstrom übrig";
+    if (!g.start) text = `passt nicht mehr vor ${BIS} Uhr`;
+    return `
+    <div class="geraet">
+      <strong>${sicher(g.name)}</strong>
+      <span>${text}</span>
+      <div class="spur">${prozentSonne ? `<div class="balken" style="margin-left:${prozent(g.start - VON)}%; width:${prozent(g.stunden)}%"></div>` : ""}</div>
+    </div>`;
+  });
+
+  const stunden = ladestand.slice(VON, BIS);
+  const hoechststand = Math.max(...stunden);
+  const uhrzeit = VON + stunden.indexOf(hoechststand) + 1;
+  const batterie = `
+    <div class="geraet">
+      <strong>Ladestand der Batterie</strong>
+      <span>${hoechststand ? `Höchststand ${zahl(hoechststand)} von ${zahl(Number(daten.batterie))} kWh um ${uhrzeit} Uhr` : "bleibt leer"}</span>
+      <div class="spur batterie">${stunden.map(kwh => `<div style="height:${kwh / daten.batterie * 100}%"></div>`).join("")}</div>
+    </div>`;
+
+  $("plan").innerHTML = plan.join("") + (daten.batterie > 0 ? batterie : "");
+}
+
+function zeigeGeraete() {
+  $("geraete").innerHTML = daten.geraete.map((g, nr) => `
+    <div class="zeile" data-nr="${nr}">
+      <input name="name" aria-label="Name" value="${sicher(g.name)}" required>
+      <input name="stunden" aria-label="Laufzeit in Stunden" type="number" min="1" max="12" value="${g.stunden}" required>
+      <input name="kwh" aria-label="Verbrauch in kWh" type="number" min="0.1" step="any" value="${g.kwh}" required>
+      <button aria-label="${sicher(g.name)} entfernen">×</button>
+    </div>`).join("");
+}
+
+function zeigeAlles() {
+  zeigeTage();
+  zeigeKurve();
+  zeigePlan();
+}
+
+// Speichert die Eingaben. In der Chat-Vorschau ist der Speicher gesperrt, dann passiert nichts.
+function speichere() {
+  try { localStorage.setItem("sonnenfenster", JSON.stringify(daten)); } catch {}
+}
+
+async function starte() {
+  try {
+    pv = pvLeistung(await ladeEinstrahlung());
+    $("hinweis").hidden = true;
+  } catch (fehler) {
+    pv = pvLeistung([0.3, 0.6, 0.2, 0.4].flatMap(anteil => BEISPIELTAG.map(w => w * anteil)));
+    const grund = fehler instanceof TypeError ? "Keine Verbindung zu Open-Meteo. In der Chat-Vorschau ist das normal, öffne die Datei dann im Browser." : fehler.message;
+    $("hinweis").textContent = `Das sind nur Beispieldaten! ${grund}`;
+    $("hinweis").hidden = false;
+  }
+  zeigeAlles();
+}
+
+
+// ---------- Bedienung ----------
+
+$("tage").addEventListener("click", ereignis => {
+  const knopf = ereignis.target.closest("button");
+  if (!knopf) return;
+  tag = Number(knopf.dataset.tag);
+  zeigeAlles();
+});
+
+$("anlage").addEventListener("change", ({ target }) => {
+  if (!target.reportValidity()) return;
+  daten[target.id] = target.value;
+  speichere();
+  starte();
+});
+
+$("geraete").addEventListener("change", ({ target }) => {
+  if (!target.reportValidity()) return;
+  const nr = target.parentElement.dataset.nr;
+  daten.geraete[nr][target.name] = target.type === "number" ? target.valueAsNumber : target.value;
+  speichere();
+  zeigePlan();
+});
+
+$("geraete").addEventListener("click", ({ target }) => {
+  if (target.tagName !== "BUTTON") return;
+  daten.geraete.splice(target.parentElement.dataset.nr, 1);
+  speichere();
+  zeigeGeraete();
+  zeigePlan();
+});
+
+$("neu").addEventListener("click", () => {
+  daten.geraete.push({ name: "Neues Gerät", stunden: 1, kwh: 1 });
+  speichere();
+  zeigeGeraete();
+  zeigePlan();
+});
+
+
+// ---------- Start ----------
+
+try { Object.assign(daten, JSON.parse(localStorage.getItem("sonnenfenster"))); } catch {}
+
+for (const feld of document.querySelectorAll("#anlage input, #anlage select")) feld.value = daten[feld.id];
+$("uhr").innerHTML = [6, 9, 12, 15, 18, 21].map(h => `<span style="left:${prozent(h - VON)}%">${h}${h === 12 ? " Uhr" : ""}</span>`).join("");
+
+zeigeGeraete();
+starte();
+</script>
+</body>
+</html>
